@@ -12,7 +12,9 @@ TITLE1 = "Gefiltertes Bild Live"
 TITLE2 = "Virtual Cam Preview"
 
 # Welche filter werden verwendet?
-MODUS = 2
+BRIGHTNESS_CONTRAST = 1
+WIGGLE = 2
+MODUS = WIGGLE + BRIGHTNESS_CONTRAST
 
 # Kamera öffnen (0 = erste Kamera)
 cap = cv2.VideoCapture(2)
@@ -26,35 +28,39 @@ cv2.namedWindow(TITLE1)  # mit slidern
 #cv2.namedWindow(TITLE2)
 
 # Trackbars für Helligkeit und Kontrast
-cv2.createTrackbar("Brightness", TITLE1, 50, 100, nothing)  # Start: 50
-cv2.createTrackbar("Contrast", TITLE1, 50, 100, nothing)    # Start: 50
-cv2.createTrackbar("Wiggle X Amp", TITLE1, 20, 100, nothing)    # Start: 50
-cv2.createTrackbar("Wiggle X Freq", TITLE1, 20, 100, nothing)    # Start: 50
-cv2.createTrackbar("Wiggle Y Amp", TITLE1, 20, 100, nothing)    # Start: 50
-cv2.createTrackbar("Wiggle Y Freq", TITLE1, 20, 100, nothing)    # Start: 50
+if MODUS & 1 == 1:
+    cv2.createTrackbar("Brightness", TITLE1, 50, 100, nothing)  # Start: 50
+    cv2.createTrackbar("Contrast", TITLE1, 50, 100, nothing)    # Start: 50
+if MODUS & 2 == 2:
+    cv2.createTrackbar("Wiggle X Amp", TITLE1, 20, 100, nothing)    # Start: 50
+    cv2.createTrackbar("Wiggle X Freq", TITLE1, 20, 100, nothing)    # Start: 50
+    cv2.createTrackbar("Wiggle Y Amp", TITLE1, 20, 100, nothing)    # Start: 50
+    cv2.createTrackbar("Wiggle Y Freq", TITLE1, 20, 100, nothing)    # Start: 50
 
-def getValues():
-    # Werte von Trackbars lesen
-    return {
-        'brightness': cv2.getTrackbarPos("Brightness", TITLE1) - 50,
-        'contrast': cv2.getTrackbarPos("Contrast", TITLE1) / 50.0,  # Faktor 0..2
-        'xAmp': cv2.getTrackbarPos("Wiggle X Amp", TITLE1),  # Faktor 0..2
-        'xFreq': 10 / pow(10, (cv2.getTrackbarPos("Wiggle X Freq", TITLE1) / 50) - 1.5),
-        'yAmp': cv2.getTrackbarPos("Wiggle Y Amp", TITLE1),  # Faktor 0..2
-        'yFreq': 10 / pow(10, (cv2.getTrackbarPos("Wiggle Y Freq", TITLE1) / 50) - 1.5),
-    }
-
-oldWiggleValues = {
-    'xFreq': -1, 'xAmp': -1,
-    'yFreq': -1, 'yAmp': -1,
-}
+# init global stuff
+oldWiggleValues = {}
 map_x = np.zeros((1,1), dtype=np.float32)
 map_y = np.zeros((1,1), dtype=np.float32)
 
-def calculateCoordinates(values):
+
+def getValues():
+    # Werte von Trackbars lesen
+    values = {}
+    if MODUS & 1 == 1:
+        values['brightness'] = cv2.getTrackbarPos("Brightness", TITLE1) - 50
+        values['contrast'] = cv2.getTrackbarPos("Contrast", TITLE1) / 50.0  # Faktor 0..2
+    if MODUS & 2 == 2:
+        values['xAmp'] = cv2.getTrackbarPos("Wiggle X Amp", TITLE1)
+        values['xFreq'] = 10 / pow(10, (cv2.getTrackbarPos("Wiggle X Freq", TITLE1) / 50) - 1.5)
+        values['yAmp'] = cv2.getTrackbarPos("Wiggle Y Amp", TITLE1)
+        values['yFreq'] = 10 / pow(10, (cv2.getTrackbarPos("Wiggle Y Freq", TITLE1) / 50) - 1.5)
+    return values
+
+
+def calculateWiggleCoordinates(values):
     global oldWiggleValues, map_x, map_y
     somethingChanged = any([
-        oldWiggleValues[key] != values[key]
+        oldWiggleValues.get(key) != values[key]
         for key in ['xFreq', 'xAmp', 'yFreq', 'yAmp']
     ])
     if not somethingChanged: return
@@ -82,23 +88,22 @@ while True:
     # Anzeige input
     #cv2.imshow(TITLE0, frame)
 
-    match MODUS:
-        case 1:
-            # Bild bearbeiten: Kontrast & Helligkeit
-            filtered = cv2.convertScaleAbs(frame, alpha=values['contrast'], beta=values['brightness'])
-        case 2:
-            calculateCoordinates(values)
-            filtered = cv2.remap(frame, map_x, map_y, interpolation=cv2.INTER_LINEAR)
-        case _:
-            filtered = frame
+    filtered = frame
+    if MODUS & 1 == 1:
+        # Bild bearbeiten: Kontrast & Helligkeit
+        filtered = cv2.convertScaleAbs(filtered, alpha=values['contrast'], beta=values['brightness'])
+    if MODUS & 2 == 2:
+        # Wiggle effekt
+        calculateWiggleCoordinates(values)
+        filtered = cv2.remap(filtered, map_x, map_y, interpolation=cv2.INTER_LINEAR)
 
     # Anzeige gefiltert
     cv2.imshow(TITLE1, filtered)
 
     # Zur webcam schicken:
-    frame = cv2.cvtColor(filtered, cv2.COLOR_BGR2RGB)  # pyfakewebcam erwartet RGB
+    output = cv2.cvtColor(filtered, cv2.COLOR_BGR2RGB)  # pyfakewebcam erwartet RGB
     # Bild ins virtuelle Device schreiben
-    fake.schedule_frame(frame)
+    fake.schedule_frame(output)
 
     # Zum Debuggen Cam-Bild auch lokal anzeigen
     #cv2.imshow(TITLE2, cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
