@@ -4,7 +4,7 @@
 ### Create virtual cam:
 
 ```
-./reset/virtual-cam.sh
+./reset-virtual-cam.sh
 ```
 
 ### Create virtual env:
